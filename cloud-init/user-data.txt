@@ -1,0 +1,84 @@
+#cloud-config
+hostname: traffic-sim
+manage_etc_hosts: true
+
+users:
+  - name: ubuntu
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+
+packages:
+  - python3
+  - python3-pip
+  - python3-venv
+  - python3-tk
+  - xrdp
+  - xfce4
+  - xfce4-goodies
+  - libgl1-mesa-glx
+  - libgl1-mesa-dri
+  - x11-apps
+  - curl
+  - wget
+  - gnupg
+  - software-properties-common
+
+write_files:
+  - path: /etc/xrdp/xrdp.ini
+    content: |
+      [Globals]
+      ini_version=1
+      fork=true
+      port=3389
+      code=20
+      tcp_nodelay=true
+      tcp_keepalive=true
+
+      [Xorg]
+      name=Xorg
+      lib=libxup.so
+      username=ask
+      password=ask
+      ip=127.0.0.1
+      port=-1
+      xserverconfig=/etc/X11/xrdp/xorg.conf
+
+  - path: /etc/xrdp/startwm.sh
+    content: |
+      #!/bin/sh
+      if [ -r /etc/default/locale ]; then
+        . /etc/default/locale
+        export LANG LANGUAGE
+      fi
+      startxfce4
+
+runcmd:
+  - systemctl enable xrdp
+  - systemctl start xrdp
+  - usermod -aG ssl-cert ubuntu
+
+  # Add SUMO repository (DLR)
+  - |
+    wget -qO- https://download.eclipse.org/sumo/keys/GPG-KEY-ECLIPSE-SUMO.asc | gpg --dearmor | sudo tee /usr/share/keyrings/eclipse-sumo.gpg > /dev/null
+    echo "deb [signed-by=/usr/share/keyrings/eclipse-sumo.gpg] https://download.eclipse.org/sumo/debian/ jammy main" | sudo tee /etc/apt/sources.list.d/eclipse-sumo.list
+
+  - apt-get update -y
+
+  - apt-get install -y sumo sumo-tools sumo-doc traci
+
+  # Python virtual environment for the project
+  - |
+    python3 -m venv /home/ubuntu/traffic-venv
+    /home/ubuntu/traffic-venv/bin/pip install --upgrade pip
+    /home/ubuntu/traffic-venv/bin/pip install traci sumolib numpy pyyaml
+
+  # Clone / initialize project workspace
+  - |
+    mkdir -p /home/ubuntu/kartikeya
+    chown -R ubuntu:ubuntu /home/ubuntu/kartikeya
+    chown -R ubuntu:ubuntu /home/ubuntu/traffic-venv
+
+  - echo "SUMO_HOME=/usr/share/sumo" >> /etc/environment
+  - echo "TRAFFIC_VENV=/home/ubuntu/traffic-venv/bin/python" >> /etc/environment
+
+final_message: "EC2 traffic-sim ready. SUMO + TraCI + xRDP installed. Reboot then connect via RDP on port 3389 as ubuntu."
