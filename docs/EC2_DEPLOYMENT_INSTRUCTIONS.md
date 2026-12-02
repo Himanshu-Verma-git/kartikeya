@@ -23,8 +23,10 @@ This file is the single source of truth for provisioning, configuring, running, 
 
 | Port | Protocol | Source | Purpose |
 |------|----------|--------|---------|
-| 22 | TCP | Your IP | SSH |
-| 3389 | TCP | Your IP | RDP (xRDP desktop) |
+| 22 | TCP | Your IP (or 0.0.0.0/0) | SSH with password auth |
+| 3389 | TCP | Your IP (or 0.0.0.0/0) | RDP (xRDP desktop) |
+
+> **Security note:** cloud-init sets the ubuntu password to `1234` and enables SSH password authentication. Opening ports to `0.0.0.0/0` allows access from anywhere. For production, restrict to your IP or use SSH keys.
 
 ---
 
@@ -54,18 +56,20 @@ The cloud-init template installs and configures xRDP automatically:
 - **Port:** 3389 (must be open in security group)
 - **Desktop:** XFCE4
 - **Username:** `ubuntu`
-- **Password:** None by default — set one via SSH first if RDP prompts for it:
-  ```bash
-  ssh -i your-key.pem ubuntu@<ec2-public-ip>
-  sudo passwd ubuntu
-  ```
+- **Password:** `1234` (set by cloud-init; change after first login with `passwd`)
 
 **Connect:**
 1. Wait ~2–3 minutes after launch for cloud-init to finish.
 2. Get the instance's public IPv4 DNS / IP from the EC2 console.
 3. Open your RDP client (Windows Remote Desktop Connection, Remmina, etc.).
 4. Connect to `<public-ip>:3389`.
-5. Log in as `ubuntu` with the password you set.
+5. Log in as `ubuntu` with password `1234`.
+
+**SSH access (alternative to RDP):**
+```bash
+ssh ubuntu@<ec2-public-ip>
+# Password: 1234
+```
 
 ---
 

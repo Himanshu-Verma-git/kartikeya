@@ -11,8 +11,10 @@ Console:
 - User data: paste contents of `cloud-init/user-data.txt`
 
 Security group (inbound):
-- SSH: 22 / tcp / your IP
-- RDP: 3389 / tcp / your IP
+- SSH: 22 / tcp / your IP (or 0.0.0.0/0 for password auth from anywhere — see note below)
+- RDP: 3389 / tcp / your IP (or 0.0.0.0/0 for password auth from anywhere — see note below)
+
+> **Security note:** Opening SSH/RDP to `0.0.0.0/0` allows password login from anywhere. The default password is `1234`. For production, restrict to your IP or use SSH keys.
 
 CLI example:
 ```bash
@@ -26,17 +28,40 @@ aws ec2 run-instances \
   --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=traffic-sim}]'
 ```
 
-## 2. Connect via RDP
+## 2. Connect via SSH (password authentication)
+
+cloud-init sets the ubuntu user password to **`1234`** and enables SSH password authentication.
+
+Wait ~2–3 minutes for cloud-init to finish, then:
+
+```bash
+ssh ubuntu@<ec2-public-ip>
+# Password: 1234
+```
+
+If your SSH client rejects password auth:
+```bash
+ssh -o PubkeyAuthentication=no -o PasswordAuthentication=yes ubuntu@<ec2-public-ip>
+# Password: 1234
+```
+
+Once logged in, you can change the password:
+```bash
+passwd
+```
+
+## 3. Connect via RDP
 
 Wait ~2–3 minutes for cloud-init to finish. Then:
 - Get the instance public IPv4 DNS / IP.
 - Open RDP client (Windows Remote Desktop, or Remmina/RDP on Linux).
 - Connect to `<public-ip>:3389`.
-- Username: `ubuntu` (no password by default; if prompted, use the instance's default Ubuntu password or set one via `sudo passwd ubuntu` over SSH first).
+- Username: `ubuntu`
+- Password: `1234`
 
-## 3. Verify installation inside the RDP session
+## 4. Verify installation
 
-Open a terminal in the XFCE desktop:
+Inside the RDP session (or via SSH):
 
 ```bash
 # Verify SUMO
@@ -48,11 +73,12 @@ sumo-gui --version
 
 # Verify env
 echo $SUMO_HOME
+echo $TRAFFIC_VENV
 ```
 
 Expected: `SUMO_HOME=/usr/share/sumo`, TraCI imports cleanly.
 
-## 4. Deploy project
+## 5. Deploy project
 
 Copy this repo into the instance (over RDP clipboard/shared folder, or git clone):
 
@@ -61,9 +87,7 @@ cd /home/ubuntu/kartikeya
 /home/ubuntu/traffic-venv/bin/pip install -r requirements.txt  # when created
 ```
 
-## 5. Run SUMO + TraCI test
-
-A minimal smoke test (see implementation pieces):
+## 6. Run SUMO + TraCI test
 
 ```bash
 cd /home/ubuntu/kartikeya
@@ -72,11 +96,14 @@ cd /home/ubuntu/kartikeya
 
 It should launch `sumo-gui`, connect via TraCI, step a few simulation seconds, and disconnect.
 
-## 6. Troubleshooting
+## 7. Troubleshooting
 
 | Symptom | Fix |
 |---------|-----|
+| SSH connection refused | Wait for cloud-init to finish (~2-3 min); check security group port 22 |
+| SSH password rejected | Ensure `PasswordAuthentication yes` in sshd_config; password is `1234` |
 | RDP black/blank screen | Ensure `startxfce4` in `/etc/xrdp/startwm.sh`; restart xrdp: `sudo systemctl restart xrdp` |
 | `traci` import fails | Activate venv: `source /home/ubuntu/traffic-venv/bin/activate` |
 | SUMO_HOME missing | `export SUMO_HOME=/usr/share/sumo` |
 | xrdp port not reachable | Check security group inbound 3389 |
+| Can't connect via SSH/RDP | Security group may be blocking; verify inbound rules for 22 and 3389 |

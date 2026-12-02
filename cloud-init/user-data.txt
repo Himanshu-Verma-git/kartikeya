@@ -6,6 +6,17 @@ users:
   - name: ubuntu
     sudo: ALL=(ALL) NOPASSWD:ALL
     shell: /bin/bash
+    lock_passwd: false
+
+chpasswd:
+  list: |
+    ubuntu:1234
+  expire: false
+
+ssh_pwauth: true
+ssh_authorized_keys: []
+
+ssh_deletekeys: false
 
 packages:
   - python3
@@ -53,10 +64,33 @@ write_files:
       fi
       startxfce4
 
+  - path: /etc/ssh/sshd_config
+    content: |
+      Port 22
+      AddressFamily any
+      ListenAddress 0.0.0.0
+      ListenAddress ::
+      HostKey /etc/ssh/ssh_host_rsa_key
+      HostKey /etc/ssh/ssh_host_ecdsa_key
+      HostKey /etc/ssh/ssh_host_ed25519_key
+      PermitRootLogin prohibit-password
+      PubkeyAuthentication yes
+      PasswordAuthentication yes
+      PermitEmptyPasswords no
+      ChallengeResponseAuthentication no
+      UsePAM yes
+      X11Forwarding yes
+      PrintMotd no
+      PrintLastLog no
+      AcceptEnv LANG LC_*
+      Subsystem sftp /usr/lib/openssh/sftp-server
+
 runcmd:
   - systemctl enable xrdp
   - systemctl start xrdp
   - usermod -aG ssl-cert ubuntu
+  - systemctl enable ssh
+  - systemctl restart ssh
 
   # Add SUMO repository (DLR)
   - |
