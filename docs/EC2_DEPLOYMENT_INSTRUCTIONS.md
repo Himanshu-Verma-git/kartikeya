@@ -73,30 +73,45 @@ All automation lives under `cloud-init/` and `scripts/`.
 |------|---------|
 | `cloud-init/user-data.txt` | First-boot EC2 provisioning (SUMO, TraCI, Python, xRDP) |
 | `cloud-init/SETUP.md` | Step-by-step EC2 launch + RDP instructions |
-| `scripts/download_osm_india.py` | Downloads OSM map extract for an Indian city via Overpass API |
-| `scripts/build_india_net.sh` | Converts OSM → SUMO `net.xml` via netconvert (Indian-tuned flags) |
-| `scripts/generate_trips.py` | Generates passenger-vehicle trips/routes (buses excluded) |
-| `scripts/patch_network.py` | Patches net.xml: lane-changing freedom, Indian lane widths/speeds, removes buses |
-| `scripts/validate_india_net.py` | Validates net.xml loads in SUMO; checks edges/junctions/TLS/no buses |
-| `scripts/build_india_pipeline.sh` | End-to-end pipeline: OSM → net → trips → patch → validate |
+| `scripts/download_base_network.py` | Downloads verified grid4x4 SUMO network (net/rou/sumocfg/tll/nod/edg/con) from LibSignal |
+| `scripts/indianize_network.py` | Remodels SUMO network for Indian road conditions (lane changes, G/y/r signals, no buses, Indian vTypes) |
+| `scripts/verify_indian_net.py` | Structural validation of Indian network files (no buses, lane changes enabled, signal states valid) |
+| `scripts/build_indian_pipeline.sh` | End-to-end pipeline: download base → remodel for India → verify |
 | `scripts/traci_smoke_test.py` | Minimal SUMO + TraCI smoke test |
 
-**Build the SUMO network (run inside the EC2 RDP session):**
+**Build the Indian SUMO network (run inside the EC2 RDP session):**
 
 ```bash
 cd /home/ubuntu/kartikeya
-bash scripts/build_india_pipeline.sh
+bash scripts/build_indian_pipeline.sh
 ```
 
 This produces:
-- `sumo/india_network.net.xml` — road network
-- `sumo/india_trips.rou.xml` — vehicle routes (no buses)
-- `sumo/india_network.sumocfg` — SUMO configuration
+- `sumo/india_network/india_network.net.xml` — road network (one directional edges)
+- `sumo/india_network/india_network.rou.xml` — vehicle routes (no buses; car/two-wheeler/auto-rickshaw)
+- `sumo/india_network/india_network.tll.xml` — traffic light logic (G/y/r states only)
+- `sumo/india_network/india_network.sumocfg` — SUMO simulation configuration
+- `sumo/india_network/india_vtypes.add.xml` — Indian vehicle type definitions
+
+**What the pipeline does:**
+1. Downloads a complete, verified grid4x4 urban network from LibSignal (real routes, not random trips)
+2. Remodels for Indian road conditions: lane-change freedom, edge-level G/y/r signals, no emergency lanes, slip/channelized turn lanes, bus removal, Indian lane widths (3.5m) and urban speeds
+3. Verifies all files are structurally valid and functional
 
 **Validate:**
 
 ```bash
-python scripts/validate_india_net.py --net sumo/india_network.net.xml --rou sumo/india_trips.rou.xml
+python scripts/verify_indian_net.py \
+  --net sumo/india_network/india_network.net.xml \
+  --rou sumo/india_network/india_network.rou.xml \
+  --tll sumo/india_network/india_network.tll.xml \
+  --cfg sumo/india_network/india_network.sumocfg
+```
+
+Or validate with SUMO directly (requires SUMO installed):
+
+```bash
+sumo -n sumo/india_network/india_network.net.xml
 ```
 
 ---
@@ -150,7 +165,7 @@ All tests should print `... tests passed.`
 Verifies SUMO + TraCI integration end-to-end:
 ```bash
 source /home/ubuntu/traffic-venv/bin/activate
-export SUMO_CONFIG=sumo/india_network.sumocfg
+export SUMO_CONFIG=sumo/india_network/india_network.sumocfg
 python scripts/traci_smoke_test.py
 ```
 
@@ -209,7 +224,7 @@ git push origin integration/atsc-algorithm
 ### Current Status
 
 - Branch `integration/atsc-algorithm` is pushed to `origin` (GitHub).
-- All 10 GitHub tickets are closed with the `ready-for-agent` label.
+- All 11 GitHub tickets are closed with the `ready-for-agent` label.
 - Working tree is clean (only untracked `__pycache__` directories, which are not committed).
 
 ---
@@ -222,7 +237,7 @@ git push origin integration/atsc-algorithm
 | `traci` import fails | Activate venv: `source /home/ubuntu/traffic-venv/bin/activate` |
 | `SUMO_HOME` missing | `export SUMO_HOME=/usr/share/sumo` |
 | RDP port not reachable | Check security group inbound rule for port 3389 |
-| SUMO config not found | Run `bash scripts/build_india_pipeline.sh` first to generate `sumo/` files |
+| SUMO config not found | Run `bash scripts/build_indian_pipeline.sh` first to generate `sumo/india_network/` files |
 | Tests fail with ModuleNotFoundError | Run from repo root with `src` on `sys.path`, or `cd src && python ../tests/<test>.py` |
 
 ---
@@ -240,7 +255,20 @@ kartikeya/
 ├── network.yaml                    # network topology + root flag
 ├── config/intersections/*.yaml     # per-intersection config
 ├── src/                            # algorithm source (8 modules)
-├── scripts/                        # SUMO pipeline + smoke test
-├── sumo/                           # SUMO network outputs (generated)
+├── scripts/
+│   ├── download_base_network.py    # Download verified grid4x4 SUMO network
+│   ├── indianize_network.py        # Remodel for Indian road conditions
+│   ├── verify_indian_net.py        # Validate Indian network files
+│   ├── build_indian_pipeline.sh    # End-to-end pipeline
+│   ├── traci_smoke_test.py         # SUMO + TraCI smoke test
+│   └── ...
+├── sumo/
+│   ├── base_network/               # Downloaded base grid4x4 network
+│   └── india_network/              # Remodeled Indian network (generated)
+│       ├── india_network.net.xml
+│       ├── india_network.rou.xml
+│       ├── india_network.tll.xml
+│       ├── india_network.sumocfg
+│       └── india_vtypes.add.xml
 └── tests/                          # unit tests (8 test modules)
 ```
