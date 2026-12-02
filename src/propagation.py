@@ -76,7 +76,7 @@ class Propagation:
 
     def get_latest_neighbour_plan(self, node: Node, neighbour_id: str,
                                   now: float) -> Optional[NeighbourPlan]:
-        np_ = node.neighbour_plans.get(neighbour_id)
-        if np_ is None or np_.is_stale(now):
+        neighbour_plan = node.neighbour_plans.get(neighbour_id)
+        if neighbour_plan is None or neighbour_plan.is_stale(now):
             return None
-        return np_
+        return neighbour_plan

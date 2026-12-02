@@ -62,7 +62,8 @@ def test_apply_to_edges():
     assert edges["e1"].waiting_vehicles == 10
     assert edges["e1"].queue_length == 30.0
     assert edges["e1"].avg_speed == 8.0
-    assert edges["e1"].density == 0.5
+    # occupancy (0..1 fraction) maps to edge.occupancy, NOT edge.density
+    assert edges["e1"].occupancy == 0.5
     assert edges["e2"].waiting_vehicles == 3
     assert edges["e2"].queue_length == 10.0
 

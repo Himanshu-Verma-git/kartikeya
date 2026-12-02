@@ -33,6 +33,8 @@ class Edge:
     min_green: float = 5.0
     max_green: float = 60.0
     max_waiting_time: float = 120.0
+    occupancy: float = 0.0          # occupancy fraction 0..1 (TraCI), NOT density
+    continuous_green_seconds: float = 0.0  # seconds this edge has been continuously green
 
     def normalized(self, maxima: Dict[str, float]) -> Dict[str, float]:
         """Normalize each factor to 0..1 against observed maxima."""
@@ -48,6 +50,7 @@ class Edge:
             "waiting_vehicles": norm(self.waiting_vehicles, "waiting_vehicles"),
             "arrival_rate": norm(self.arrival_rate, "arrival_rate"),
             "edge_density": norm(self.density, "edge_density"),
+            "edge_occupancy": norm(self.occupancy, "edge_occupancy"),
             "historical_demand": norm(self.historical_demand, "historical_demand"),
             "expected_platoon": norm(self.expected_platoon, "expected_platoon"),
             "downstream_congestion": norm(self.downstream_congestion, "downstream_congestion"),
@@ -73,6 +76,7 @@ class Plan:
     horizon_duration: float = 60.0
     green_windows: List[GreenWindow] = field(default_factory=list)
     published_at: float = 0.0
+    soft_penalty: float = 0.0
 
     def window_for_edge(self, edge_id: str) -> Optional[GreenWindow]:
         for gw in self.green_windows:
@@ -112,6 +116,35 @@ class Node:
 
     def get_edge(self, edge_id: str) -> Optional[Edge]:
         return self.edges.get(edge_id)
+
+    def increment_waiting_times(self, dt: float) -> None:
+        """Increment waiting_time and time_since_last_green for all edges."""
+        for edge in self.edges.values():
+            edge.waiting_time += dt
+            edge.time_since_last_green += dt
+
+    def mark_edge_green(self, edge_id: str, dt: float) -> None:
+        """Mark an edge as green: reset its waiting-time counter and track continuous green."""
+        edge = self.get_edge(edge_id)
+        if edge is None:
+            return
+        edge.waiting_time = 0.0
+        edge.time_since_last_green = 0.0
+        edge.continuous_green_seconds += dt
+
+    def mark_edge_not_green(self, edge_id: str) -> None:
+        """Mark an edge as not green: stop continuous-green tracking."""
+        edge = self.get_edge(edge_id)
+        if edge is None:
+            return
+        edge.continuous_green_seconds = 0.0
+
+    def is_at_max_continuous_green(self, edge_id: str, cap: float) -> bool:
+        """Return True if an edge has been continuously green beyond the cap."""
+        edge = self.get_edge(edge_id)
+        if edge is None:
+            return False
+        return edge.continuous_green_seconds >= cap
 
 
 @dataclass

@@ -24,6 +24,10 @@ class PriorityEngine:
         "time_since_last_green": 0.06,
     }
 
+    # Factors that share the same normalization maxima table (data clump
+    # consolidated: weights and maxima keyed by the same factor names).
+    FACTORS = list(DEFAULT_WEIGHTS.keys())
+
     def __init__(self, weights: Optional[Dict[str, float]] = None,
                  historical_blend_weight: float = 0.30):
         self.weights = dict(self.DEFAULT_WEIGHTS)
@@ -32,31 +36,23 @@ class PriorityEngine:
         self.historical_blend_weight = historical_blend_weight
 
         # Running maxima for normalization (updated each cycle)
-        self.maxima: Dict[str, float] = {
-            "waiting_time": 1.0,
-            "queue_length": 1.0,
-            "waiting_vehicles": 1.0,
-            "arrival_rate": 1.0,
-            "edge_density": 1.0,
-            "historical_demand": 1.0,
-            "expected_platoon": 1.0,
-            "downstream_congestion": 1.0,
-            "time_since_last_green": 1.0,
-        }
+        self.maxima: Dict[str, float] = {factor: 1.0 for factor in self.FACTORS}
 
     def update_maxima(self, edges: Dict[str, Edge]) -> None:
         """Refresh normalization maxima from current edge population."""
-        for key, attr in [
-            ("waiting_time", "waiting_time"),
-            ("queue_length", "queue_length"),
-            ("waiting_vehicles", "waiting_vehicles"),
-            ("arrival_rate", "arrival_rate"),
-            ("edge_density", "density"),
-            ("historical_demand", "historical_demand"),
-            ("expected_platoon", "expected_platoon"),
-            ("downstream_congestion", "downstream_congestion"),
-            ("time_since_last_green", "time_since_last_green"),
-        ]:
+        attr_map = {
+            "waiting_time": "waiting_time",
+            "queue_length": "queue_length",
+            "waiting_vehicles": "waiting_vehicles",
+            "arrival_rate": "arrival_rate",
+            "edge_density": "density",
+            "edge_occupancy": "occupancy",
+            "historical_demand": "historical_demand",
+            "expected_platoon": "expected_platoon",
+            "downstream_congestion": "downstream_congestion",
+            "time_since_last_green": "time_since_last_green",
+        }
+        for key, attr in attr_map.items():
             values = [getattr(e, attr) for e in edges.values()]
             self.maxima[key] = max(values) if values else 1.0
             if self.maxima[key] <= 0:
@@ -74,13 +70,25 @@ class PriorityEngine:
         self.update_maxima(edges)
         return {eid: self.edge_priority(e) for eid, e in edges.items()}
 
+    def _normalize_value(self, value: float, key: str) -> float:
+        """Normalize a single raw value against its running maximum."""
+        m = self.maxima.get(key, 1.0)
+        if m <= 0:
+            return 0.0
+        return max(0.0, min(1.0, value / m))
+
     def node_priority(self, node: Node, edges: Dict[str, Edge]) -> float:
-        """Aggregate edge priorities plus upstream inflow / historical demand."""
+        """Aggregate edge priorities plus upstream inflow / historical demand.
+
+        Historical demand is normalized before blending (30/70 weighted blend
+        of normalized values) so the blend is scale-independent.
+        """
         if not node.edges:
             return 0.0
         edge_scores = self.compute_edge_priorities(node.edges)
         agg = max(edge_scores.values()) if edge_scores else 0.0
-        # Blend in historical demand as a prior
-        hist = max((e.historical_demand for e in node.edges.values()), default=0.0)
+        # Blend in normalized historical demand as a prior
+        hist_raw = max((e.historical_demand for e in node.edges.values()), default=0.0)
+        hist = self._normalize_value(hist_raw, "historical_demand")
         return (1.0 - self.historical_blend_weight) * agg + \
                self.historical_blend_weight * hist

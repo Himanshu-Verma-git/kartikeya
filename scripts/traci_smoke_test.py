@@ -22,7 +22,7 @@ def main():
     if not os.path.exists(CONFIG):
         print(f"SUMO config not found: {CONFIG}")
         print("Build a SUMO network first (netconvert / sumo-gui).")
-        sys.exit(0)
+        sys.exit(1)
 
     traci.start([SUMO_BINARY, "-c", CONFIG])
     try:
