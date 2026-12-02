@@ -1,0 +1,35 @@
+# Per-intersection configuration for central_avenue_main_st
+
+intersection_id: central_avenue_main_st
+is_root: true
+
+# Edge-level conflict matrix: mutually exclusive edges cannot be green together
+conflict_matrix:
+  - [e_north_to_main, e_south_to_main]
+  - [e_north_to_main, e_west_branch]
+  - [e_south_to_main, e_east_branch]
+
+# Operational parameters (defaults per edge type, Indian norms; safe fallbacks)
+min_green: 5          # seconds
+max_green: 60         # seconds
+max_waiting_time: 120 # seconds before mandatory service
+clearance_interval: 4 # seconds (yellow + all-red)
+
+# Priority weights (modular, sum = 1.0), tunable per scenario
+priority_weights:
+  waiting_time: 0.20
+  queue_length: 0.18
+  waiting_vehicles: 0.12
+  arrival_rate: 0.10
+  edge_density: 0.10
+  historical_demand: 0.10
+  expected_platoon: 0.08
+  downstream_congestion: 0.06
+  time_since_last_green: 0.06
+
+# Historical blend weight (prior vs real-time)
+historical_blend_weight: 0.30
+
+# Planning
+planning_horizon_seconds: 60
+replan_interval_seconds: 30

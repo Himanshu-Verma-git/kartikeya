@@ -1,0 +1,52 @@
+# Network topology for Adaptive Traffic Signal Control
+# Nodes = signalized intersections. Edges = SUMO edges (one directional road).
+
+version: 1
+
+root: central_avenue_main_st   # exactly one node with root: true
+
+nodes:
+  - id: central_avenue_main_st
+    root: true
+    neighbours: [central_avenue_2nd_st, main_st_1st_ave]
+
+  - id: central_avenue_2nd_st
+    root: false
+    neighbours: [central_avenue_main_st, central_avenue_3rd_st, 2nd_st_park_ave]
+
+  - id: main_st_1st_ave
+    root: false
+    neighbours: [central_avenue_main_st, main_st_2nd_ave]
+
+  - id: central_avenue_3rd_st
+    root: false
+    neighbours: [central_avenue_2nd_st]
+
+  - id: 2nd_st_park_ave
+    root: false
+    neighbours: [central_avenue_2nd_st]
+
+  - id: main_st_2nd_ave
+    root: false
+    neighbours: [main_st_1st_ave]
+
+edges:
+  - id: e_north_to_main
+    from_node: central_avenue_main_st
+    to_node: central_avenue_2nd_st
+    edge_type: arterial
+
+  - id: e_south_to_main
+    from_node: central_avenue_2nd_st
+    to_node: central_avenue_main_st
+    edge_type: arterial
+
+  # Add more edges per SUMO network net.xml
+
+layers:   # computed at runtime via BFS; documented here for reference
+  - layer: 0
+    nodes: [central_avenue_main_st]
+  - layer: 1
+    nodes: [central_avenue_2nd_st, main_st_1st_ave]
+  - layer: 2
+    nodes: [central_avenue_3rd_st, 2nd_st_park_ave, main_st_2nd_ave]
