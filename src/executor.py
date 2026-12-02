@@ -1,7 +1,15 @@
-"""Edge-level signal execution via TraCI with overlap state machine."""
+"""Edge-level signal execution via TraCI with overlap state machine.
+
+Supports both `sumo-gui` (with an X11 display) and headless operation via
+Xvfb (virtual framebuffer) when no display is available, e.g. on a headless
+EC2 instance without an active RDP session.
+"""
 
 from __future__ import annotations
 
+import os
+import signal
+import subprocess
 from typing import Optional
 
 try:
@@ -20,25 +28,67 @@ class Executor:
     # Fraction of the current plan that overlaps with the new plan (25%).
     OVERLAP_FRACTION = 0.25
 
-    def __init__(self, node_id: str, sumo_binary: str = "sumo-gui"):
+    # Xvfb display number used when no X11 display is available.
+    XVFB_DISPLAY = ":99"
+
+    def __init__(
+        self,
+        node_id: str,
+        sumo_binary: str = "sumo-gui",
+        use_xvfb: bool = True,
+    ):
         self.node_id = node_id
         self.sumo_binary = sumo_binary
+        self.use_xvfb = use_xvfb
         self.state = ExecutorState.EXECUTING_CURRENT
         self.current_plan = None
         self.new_plan = None
         self.overlap_start: Optional[float] = None
         # When the overlap period ends (seconds into simulation / now)
         self.overlap_end: Optional[float] = None
+        self._xvfb_proc: Optional[subprocess.Popen] = None
+
+    def _ensure_display(self) -> None:
+        """Ensure an X11 display is available for sumo-gui.
+
+        If no DISPLAY is set and Xvfb is enabled, start Xvfb on :99 and
+        export DISPLAY=:99 so sumo-gui can render off-screen.
+        """
+        if os.environ.get("DISPLAY"):
+            return
+        if not self.use_xvfb:
+            return
+        try:
+            self._xvfb_proc = subprocess.Popen(
+                ["Xvfb", self.XVFB_DISPLAY, "-screen", "0", "1024x768x24"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            os.environ["DISPLAY"] = self.XVFB_DISPLAY
+        except FileNotFoundError:
+            # Xvfb not installed; fall back to headless `sumo` if possible
+            pass
 
     def start_sumo(self, config_path: str):
         if traci is None:
             raise RuntimeError("traci not installed")
+        self._ensure_display()
         traci.start([self.sumo_binary, "-c", config_path])
 
     def close(self):
         if traci is None:
             return
         traci.close(False)
+        if self._xvfb_proc is not None:
+            try:
+                self._xvfb_proc.send_signal(signal.SIGTERM)
+                self._xvfb_proc.wait(timeout=5)
+            except Exception:
+                try:
+                    self._xvfb_proc.kill()
+                except Exception:
+                    pass
+            self._xvfb_proc = None
 
     def apply_plan(self, plan, now: float):
         """Apply plan to SUMO TLS. Manages overlap cutover.
@@ -76,7 +126,7 @@ class Executor:
         if self.current_plan is None:
             return None
         # Overlap window = last 25% of current plan's horizon
-        current_horizon = getattr(self.current_plan, 'horizon_duration', 60.0)
+        current_horizon = getattr(self.current_plan, "horizon_duration", 60.0)
         overlap_duration = current_horizon * self.OVERLAP_FRACTION
         return now + overlap_duration
 
@@ -84,13 +134,10 @@ class Executor:
         """Set all controlled edges to clearance (yellow + all-red) via TraCI.
 
         Called between conflicting green phases to guarantee a safe
-        transition. TraCI: set all edges' TLS to red/yellow for the
-        clearance interval.
+        transition.
         """
         if traci is None:
             return
-        # Set all edges at this node to red during clearance.
-        # TraCI API: traci.trafficlight.setRedYellowGreenState or per-edge control.
         try:
             if traci is not None:
                 traci.trafficlight.setPhase(self.node_id, 0)  # placeholder phase

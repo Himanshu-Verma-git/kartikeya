@@ -18,6 +18,7 @@ packages:
   - libgl1-mesa-glx
   - libgl1-mesa-dri
   - x11-apps
+  - xvfb
   - curl
   - wget
   - gnupg

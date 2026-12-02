@@ -6,7 +6,9 @@ This file is the single source of truth for provisioning, configuring, running, 
 
 ## 1. Which EC2 to Use
 
-**Recommended instance:** `t3.medium` (2 vCPU, 8 GiB RAM) — minimum for SUMO-GUI + TraCI + xRDP.
+**Recommended instance:** `t3.medium` (2 vCPU, 8 GiB RAM) — minimum for SUMO + TraCI + xRDP.
+
+**GUI compatibility:** `t3.medium` is compatible with SUMO GUI for small networks (e.g. grid4x4 with 16 intersections). For larger networks or sustained simulation, use `t3.large` or `t3.xlarge` — `t3.medium` is burstable and CPU credits can deplete under sustained load.
 
 | Parameter | Value |
 |-----------|-------|
@@ -14,6 +16,8 @@ This file is the single source of truth for provisioning, configuring, running, 
 | Instance type | `t3.medium` (min) / `t3.large` (recommended for GUI) |
 | Storage | 30 GiB gp3 |
 | Key pair | Your existing EC2 key pair (for SSH) |
+
+**GUI on headless EC2:** If no RDP session is active, SUMO GUI runs off-screen via **Xvfb** (virtual framebuffer), installed by cloud-init. Set `SUMO_BINARY=sumo` to run completely headless without any GUI.
 
 **Security group (inbound rules):**
 

@@ -178,7 +178,7 @@ def create_sumocfg(net_file: str, rou_file: str, out_path: str,
     <time>
         <begin value="0"/>
         <end value="3600"/>
-        <step-length value="0.1"/>
+        <step-length value="1.0"/>
     </time>
 
     <processing>
